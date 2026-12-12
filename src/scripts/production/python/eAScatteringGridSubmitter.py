@@ -96,6 +96,39 @@ if( opts.STORECOMMIT ) :
         for i in range(len(input_names)) :
             f.write( str(input_names[i]) + " " + str(input_variables[i]) + "\n" )
 
+    # Git information about the code the jobs will use (appended to input_options.txt)
+    import subprocess, time
+    def git_info( args, cwd=None ) :
+        try :
+            out = subprocess.check_output( ["git"] + args, cwd=cwd, stderr=subprocess.STDOUT )
+            return out.decode( "utf-8", "replace" ).strip()
+        except Exception as err :
+            return "unavailable (" + str(err).strip() + ")"
+    def topdir_git_info( args ) :
+        if opts.GENIE is None or not os.path.isdir( str(opts.GENIE) ) :
+            return "unavailable (no such directory: " + str(opts.GENIE) + ")"
+        return git_info( args, cwd=opts.GENIE )
+
+    with open(output_file,'a') as f:
+        f.write( "\n# Git information, recorded at submission time (" + time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " UTC)\n" )
+        # What the grid jobs clone when they start (--git-location at --git-branch):
+        remote = git_info( ["ls-remote", str(opts.GIT_LOCATION), "refs/heads/" + str(opts.BRANCH)] )
+        if remote == "" :
+            remote = "branch not found"
+        elif not remote.startswith("unavailable") :
+            remote = remote.split()[0]
+        f.write( "git_location " + str(opts.GIT_LOCATION) + "\n" )
+        f.write( "git_branch " + str(opts.BRANCH) + "\n" )
+        f.write( "git_branch_commit_at_submission " + remote + "\n" )
+        # The local GENIE checkout the submitter's scripts were taken from (--genie-topdir):
+        status = topdir_git_info( ["status", "--porcelain", "--untracked-files=no"] )
+        if status == "" :
+            status = "none"
+        f.write( "genie_topdir " + str(opts.GENIE) + "\n" )
+        f.write( "genie_topdir_commit " + topdir_git_info( ["rev-parse", "HEAD"] ) + "\n" )
+        f.write( "genie_topdir_branch " + topdir_git_info( ["rev-parse", "--abbrev-ref", "HEAD"] ) + "\n" )
+        f.write( "genie_topdir_uncommitted_changes " + status.replace("\n", "; ") + "\n" )
+
 # Print information
 print ("Creating job substructure and submission scripts... \n")
 
