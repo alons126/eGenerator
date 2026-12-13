@@ -86,17 +86,8 @@ if( opts.STORECOMMIT ) :
         input_variables.append( value )
         input_names.append(opt)
 
-    if os.path.exists(output_file) :
-        os.remove(output_file)
-
-    with open(output_file,'w') as f:  
-        f.write( "##################################################################################################")
-        f.write( "# This document contains the input variables used to run the GENIE jobs stored in this directory #")
-        f.write( "##################################################################################################")
-        for i in range(len(input_names)) :
-            f.write( str(input_names[i]) + " " + str(input_variables[i]) + "\n" )
-
-    # Git information about the code the jobs will use (appended to input_options.txt)
+    # Git information about the code the jobs will use, written with the options below.
+    # Collected first because files on /pnfs can be written only once (no appending later).
     import subprocess, time
     def git_info( args, cwd=None ) :
         try :
@@ -109,25 +100,36 @@ if( opts.STORECOMMIT ) :
             return "unavailable (no such directory: " + str(opts.GENIE) + ")"
         return git_info( args, cwd=opts.GENIE )
 
-    with open(output_file,'a') as f:
-        f.write( "\n# Git information, recorded at submission time (" + time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " UTC)\n" )
-        # What the grid jobs clone when they start (--git-location at --git-branch):
-        remote = git_info( ["ls-remote", str(opts.GIT_LOCATION), "refs/heads/" + str(opts.BRANCH)] )
-        if remote == "" :
-            remote = "branch not found"
-        elif not remote.startswith("unavailable") :
-            remote = remote.split()[0]
-        f.write( "git_location " + str(opts.GIT_LOCATION) + "\n" )
-        f.write( "git_branch " + str(opts.BRANCH) + "\n" )
-        f.write( "git_branch_commit_at_submission " + remote + "\n" )
-        # The local GENIE checkout the submitter's scripts were taken from (--genie-topdir):
-        status = topdir_git_info( ["status", "--porcelain", "--untracked-files=no"] )
-        if status == "" :
-            status = "none"
-        f.write( "genie_topdir " + str(opts.GENIE) + "\n" )
-        f.write( "genie_topdir_commit " + topdir_git_info( ["rev-parse", "HEAD"] ) + "\n" )
-        f.write( "genie_topdir_branch " + topdir_git_info( ["rev-parse", "--abbrev-ref", "HEAD"] ) + "\n" )
-        f.write( "genie_topdir_uncommitted_changes " + status.replace("\n", "; ") + "\n" )
+    git_lines = []
+    git_lines.append( "\n# Git information, recorded at submission time (" + time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " UTC)\n" )
+    # What the grid jobs clone when they start (--git-location at --git-branch):
+    remote = git_info( ["ls-remote", str(opts.GIT_LOCATION), "refs/heads/" + str(opts.BRANCH)] )
+    if remote == "" :
+        remote = "branch not found"
+    elif not remote.startswith("unavailable") :
+        remote = remote.split()[0]
+    git_lines.append( "git_location " + str(opts.GIT_LOCATION) + "\n" )
+    git_lines.append( "git_branch " + str(opts.BRANCH) + "\n" )
+    git_lines.append( "git_branch_commit_at_submission " + remote + "\n" )
+    # The local GENIE checkout the submitter's scripts were taken from (--genie-topdir):
+    status = topdir_git_info( ["status", "--porcelain", "--untracked-files=no"] )
+    if status == "" :
+        status = "none"
+    git_lines.append( "genie_topdir " + str(opts.GENIE) + "\n" )
+    git_lines.append( "genie_topdir_commit " + topdir_git_info( ["rev-parse", "HEAD"] ) + "\n" )
+    git_lines.append( "genie_topdir_branch " + topdir_git_info( ["rev-parse", "--abbrev-ref", "HEAD"] ) + "\n" )
+    git_lines.append( "genie_topdir_uncommitted_changes " + status.replace("\n", "; ") + "\n" )
+
+    if os.path.exists(output_file) :
+        os.remove(output_file)
+
+    with open(output_file,'w') as f:  
+        f.write( "##################################################################################################")
+        f.write( "# This document contains the input variables used to run the GENIE jobs stored in this directory #")
+        f.write( "##################################################################################################")
+        for i in range(len(input_names)) :
+            f.write( str(input_names[i]) + " " + str(input_variables[i]) + "\n" )
+        f.write( "".join(git_lines) )
 
 # Print information
 print ("Creating job substructure and submission scripts... \n")
