@@ -100,36 +100,38 @@ if( opts.STORECOMMIT ) :
             return "unavailable (no such directory: " + str(opts.GENIE) + ")"
         return git_info( args, cwd=opts.GENIE )
 
-    git_lines = []
-    git_lines.append( "\n# Git information, recorded at submission time (" + time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " UTC)\n" )
-    # What the grid jobs clone when they start (--git-location at --git-branch):
+    # Extra lines, written in the same "NAME value" form right after the option they belong to:
+    #   BRANCH_COMMIT   commit of BRANCH at GIT_LOCATION, which the grid jobs clone
+    #   GENIE_COMMIT, GENIE_BRANCH, GENIE_CHANGES   state of the local GENIE checkout
+    #                   (--genie-topdir) the setup scripts are copied from
+    #   SUBMIT_TIME     when the submitter ran (UTC)
     remote = git_info( ["ls-remote", str(opts.GIT_LOCATION), "refs/heads/" + str(opts.BRANCH)] )
     if remote == "" :
-        remote = "branch not found"
+        remote = "branch_not_found"
     elif not remote.startswith("unavailable") :
         remote = remote.split()[0]
-    git_lines.append( "git_location " + str(opts.GIT_LOCATION) + "\n" )
-    git_lines.append( "git_branch " + str(opts.BRANCH) + "\n" )
-    git_lines.append( "git_branch_commit_at_submission " + remote + "\n" )
-    # The local GENIE checkout the submitter's scripts were taken from (--genie-topdir):
     status = topdir_git_info( ["status", "--porcelain", "--untracked-files=no"] )
     if status == "" :
         status = "none"
-    git_lines.append( "genie_topdir " + str(opts.GENIE) + "\n" )
-    git_lines.append( "genie_topdir_commit " + topdir_git_info( ["rev-parse", "HEAD"] ) + "\n" )
-    git_lines.append( "genie_topdir_branch " + topdir_git_info( ["rev-parse", "--abbrev-ref", "HEAD"] ) + "\n" )
-    git_lines.append( "genie_topdir_uncommitted_changes " + status.replace("\n", "; ") + "\n" )
+    extra_lines = {
+        "BRANCH" : [ ("BRANCH_COMMIT", remote) ],
+        "GENIE"  : [ ("GENIE_COMMIT", topdir_git_info( ["rev-parse", "HEAD"] )),
+                     ("GENIE_BRANCH", topdir_git_info( ["rev-parse", "--abbrev-ref", "HEAD"] )),
+                     ("GENIE_CHANGES", status.replace("\n", "; ")) ],
+        "SUBMIT" : [ ("SUBMIT_TIME", time.strftime("%Y-%m-%d_%H:%M:%S", time.gmtime()) + "_UTC") ]
+    }
 
     if os.path.exists(output_file) :
         os.remove(output_file)
 
     with open(output_file,'w') as f:  
-        f.write( "##################################################################################################")
-        f.write( "# This document contains the input variables used to run the GENIE jobs stored in this directory #")
-        f.write( "##################################################################################################")
+        f.write( "##################################################################################################\n")
+        f.write( "# This document contains the input variables used to run the GENIE jobs stored in this directory #\n")
+        f.write( "##################################################################################################\n")
         for i in range(len(input_names)) :
             f.write( str(input_names[i]) + " " + str(input_variables[i]) + "\n" )
-        f.write( "".join(git_lines) )
+            for name, value in extra_lines.get( input_names[i], [] ) :
+                f.write( name + " " + str(value) + "\n" )
 
 # Print information
 print ("Creating job substructure and submission scripts... \n")
